@@ -25,30 +25,44 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
   messagesRef.current = conversation?.messages || [];
 
   const buildSystemPrompt = useCallback(
-    async (basePrompt: string, kbId?: string | null): Promise<string> => {
-      if (!kbId || !settings.apiUrl || !settings.apiKey) return basePrompt;
+    async (basePrompt: string, kbIds?: string[]): Promise<string> => {
+      if (!kbIds || kbIds.length === 0 || !settings.apiUrl || !settings.apiKey) return basePrompt;
       try {
         const query = messagesRef.current
           .filter((m) => m.role === 'user')
           .slice(-1)[0]?.content || '';
         if (!query) return basePrompt;
 
-        const { results } = await queryKnowledge(
-          kbId,
-          query,
-          settings.apiUrl,
-          settings.apiKey,
-          settings.embeddingModel,
-          5
-        );
+        const allResults: Array<{ text: string; score: number }> = [];
 
-        if (results.length === 0) return basePrompt;
+        for (const kbId of kbIds) {
+          try {
+            const { results } = await queryKnowledge(
+              kbId,
+              query,
+              settings.apiUrl,
+              settings.apiKey,
+              settings.embeddingModel,
+              5
+            );
+            allResults.push(...results);
+          } catch (e) {
+            console.warn(`Knowledge query failed for ${kbId}:`, e);
+          }
+        }
 
-        const context = results
+        // Sort by relevance (score descending) and deduplicate
+        const sorted = allResults
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 15);
+
+        if (sorted.length === 0) return basePrompt;
+
+        const context = sorted
           .map((r, i) => `[${i + 1}] ${r.text}`)
           .join('\n\n');
 
-        return `${basePrompt}\n\nRelevant context from knowledge base:\n${context}\n\nAnswer using the context above when relevant.`;
+        return `${basePrompt}\n\nRelevant context from knowledge bases:\n${context}\n\nAnswer using the context above when relevant.`;
       } catch {
         return basePrompt;
       }
@@ -94,7 +108,7 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
       try {
         const systemPrompt = await buildSystemPrompt(
           settings.systemPrompt,
-          conversation?.knowledgeBaseId
+          conversation?.knowledgeBaseIds
         );
 
         const stream = streamChatCompletion(
@@ -140,7 +154,7 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
         abortControllerRef.current = null;
       }
     },
-    [conversationId, settings, addMessage, updateMessage, setLoading, buildSystemPrompt, conversation?.knowledgeBaseId]
+    [conversationId, settings, addMessage, updateMessage, setLoading, buildSystemPrompt, conversation?.knowledgeBaseIds]
   );
 
   const handleStop = useCallback(() => {

@@ -1,5 +1,5 @@
-import { useState, useCallback, useRef } from 'react';
-import { Upload, X, FileText, FileImage, File } from 'lucide-react';
+import { useState, useCallback } from 'react';
+import { Upload, X, FileText, FileImage, File, FolderOpen } from 'lucide-react';
 import type { UploadedFile } from '@/types';
 
 interface FileUploadProps {
@@ -8,10 +8,23 @@ interface FileUploadProps {
   disabled?: boolean;
 }
 
+const SKIP_DIRS = /node_modules|\.git|\.next|\.vscode|\.idea|dist|build|__pycache__|\.cache|\.venv|venv|env|target|\.turbo/i;
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+const MAX_FILES = 50;
+
+function shouldSkip(file: File): boolean {
+  // Skip hidden directories by checking webkitRelativePath
+  const parts = file.webkitRelativePath?.split('/') || [];
+  for (const part of parts) {
+    if (part.startsWith('.') || SKIP_DIRS.test(part)) return true;
+  }
+  return false;
+}
+
 export default function FileUpload({ files, onFilesChange, disabled }: FileUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -33,32 +46,78 @@ export default function FileUpload({ files, onFilesChange, disabled }: FileUploa
     await uploadFiles(droppedFiles);
   }, [disabled]);
 
-  const handleFileSelect = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files?.length) return;
-    const selectedFiles = Array.from(e.target.files);
-    await uploadFiles(selectedFiles);
-    e.target.value = '';
-  }, []);
+  const openFilePicker = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.onchange = (e) => {
+      const target = e.target as HTMLInputElement;
+      if (target.files?.length) {
+        uploadFiles(Array.from(target.files));
+      }
+    };
+    input.click();
+  };
+
+  const openFolderPicker = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    // @ts-ignore
+    input.webkitdirectory = true;
+    input.multiple = true;
+    input.onchange = (e) => {
+      const target = e.target as HTMLInputElement;
+      if (target.files?.length) {
+        const allFiles = Array.from(target.files);
+        const filtered = allFiles.filter((f) => !shouldSkip(f));
+        if (filtered.length > MAX_FILES) {
+          alert(`Too many files. Maximum ${MAX_FILES} allowed. Got ${filtered.length}`);
+          uploadFiles(filtered.slice(0, MAX_FILES));
+        } else {
+          uploadFiles(filtered);
+        }
+      }
+    };
+    input.click();
+  };
 
   const uploadFiles = async (fileList: File[]) => {
+    if (fileList.length === 0) return;
     setIsUploading(true);
+    setProgress({ current: 0, total: fileList.length });
+
     try {
-      const formData = new FormData();
-      fileList.forEach((f) => formData.append('files', f));
+      const result: UploadedFile[] = [];
 
-      const response = await fetch('/api/files/upload', {
-        method: 'POST',
-        body: formData,
-      });
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        setProgress({ current: i + 1, total: fileList.length });
 
-      if (!response.ok) throw new Error('Upload failed');
-      const data = await response.json();
-      onFilesChange([...files, ...data.files]);
+        if (file.size > MAX_FILE_SIZE) {
+          console.warn(`Skipping ${file.name}: ${(file.size / 1024 / 1024).toFixed(1)}MB > ${MAX_FILE_SIZE / 1024 / 1024}MB limit`);
+          continue;
+        }
+
+        const formData = new FormData();
+        formData.append('files', file);
+
+        const response = await fetch('/api/files/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!response.ok) throw new Error('Upload failed');
+        const data = await response.json();
+        result.push(...data.files);
+      }
+
+      onFilesChange([...files, ...result]);
     } catch (err) {
       console.error('Upload error:', err);
       alert('Failed to upload files');
     } finally {
       setIsUploading(false);
+      setProgress(null);
     }
   };
 
@@ -108,39 +167,50 @@ export default function FileUpload({ files, onFilesChange, disabled }: FileUploa
         </div>
       )}
 
+      {/* Buttons row */}
+      <div className="flex gap-2">
+        <button
+          onClick={openFilePicker}
+          disabled={disabled || isUploading}
+          className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border)] text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors disabled:opacity-50"
+        >
+          <Upload size={14} />
+          <span>Select files</span>
+        </button>
+        <button
+          onClick={openFolderPicker}
+          disabled={disabled || isUploading}
+          className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border)] text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors disabled:opacity-50"
+        >
+          <FolderOpen size={14} />
+          <span>Select folder</span>
+        </button>
+      </div>
+
       {/* Drop zone */}
-      <button
-        onClick={() => inputRef.current?.click()}
+      <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        disabled={disabled || isUploading}
         className={`w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-dashed text-xs transition-all
           ${isDragging
             ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-accent)]'
-            : 'border-[var(--color-border)] text-[var(--color-text-muted)] hover:border-[var(--color-text-secondary)] hover:text-[var(--color-text-secondary)]'
+            : 'border-[var(--color-border)] text-[var(--color-text-muted)]'
           }
-          ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+          ${disabled ? 'opacity-50' : ''}
         `}
       >
-        {isUploading ? (
+        {isUploading && progress ? (
+          <span className="animate-pulse">Uploading {progress.current}/{progress.total}...</span>
+        ) : isUploading ? (
           <span className="animate-pulse">Uploading...</span>
         ) : (
           <>
             <Upload size={14} />
-            <span>Drop files or click to upload</span>
+            <span>Or drop files here</span>
           </>
         )}
-      </button>
-
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        onChange={handleFileSelect}
-        className="hidden"
-        disabled={disabled || isUploading}
-      />
+      </div>
     </div>
   );
 }

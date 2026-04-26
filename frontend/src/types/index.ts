@@ -16,7 +16,7 @@ export interface Conversation {
   createdAt: number;
   updatedAt: number;
   model?: string;
-  knowledgeBaseId?: string | null;
+  knowledgeBaseIds?: string[];
 }
 
 export interface ChatSettings {
@@ -42,6 +42,7 @@ export interface KnowledgeBase {
   id: string;
   name: string;
   description: string;
+  chromaDir: string;
   files: KnowledgeFile[];
   documentCount: number;
   createdAt: number;

@@ -41,6 +41,17 @@ export default function Sidebar() {
     }
   };
 
+  const toggleKnowledgeBase = (baseId: string) => {
+    if (!currentConversation) return;
+    const currentIds = currentConversation.knowledgeBaseIds || [];
+    const newIds = currentIds.includes(baseId)
+      ? currentIds.filter((id) => id !== baseId)
+      : [...currentIds, baseId];
+    updateConversation(currentConversation.id, {
+      knowledgeBaseIds: newIds.length > 0 ? newIds : undefined,
+    });
+  };
+
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
@@ -118,29 +129,32 @@ export default function Sidebar() {
             No knowledge bases yet
           </p>
         ) : (
-          <div className="space-y-1">
-            <select
-              value={currentConversation?.knowledgeBaseId || ''}
-              onChange={(e) => {
-                if (currentConversation) {
-                  updateConversation(currentConversation.id, {
-                    knowledgeBaseId: e.target.value || undefined,
-                  });
-                }
-              }}
-              disabled={!currentConversation}
-              className="w-full text-xs bg-[var(--color-bg)] border border-[var(--color-border)] rounded-lg px-2 py-1.5 text-[var(--color-text)] outline-none focus:ring-1 focus:ring-[var(--color-accent)] disabled:opacity-50"
-            >
-              <option value="">No knowledge base</option>
-              {knowledgeBases.map((base) => (
-                <option key={base.id} value={base.id}>
-                  {base.name}
-                </option>
-              ))}
-            </select>
-            {currentConversation?.knowledgeBaseId && (
-              <p className="text-[10px] text-[var(--color-accent)] px-1">
-                Using: {knowledgeBases.find((b) => b.id === currentConversation.knowledgeBaseId)?.name}
+          <div className="space-y-1 max-h-40 overflow-y-auto">
+            {knowledgeBases.map((base) => (
+              <label
+                key={base.id}
+                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs transition-colors ${
+                  currentConversation?.knowledgeBaseIds?.includes(base.id)
+                    ? 'text-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                    : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={currentConversation?.knowledgeBaseIds?.includes(base.id) || false}
+                  onChange={() => toggleKnowledgeBase(base.id)}
+                  disabled={!currentConversation}
+                  className="rounded border-[var(--color-border)] text-[var(--color-accent)] focus:ring-[var(--color-accent)]"
+                />
+                <span className="truncate flex-1">{base.name}</span>
+                <span className="text-[var(--color-text-muted)] shrink-0">
+                  {base.documentCount || 0} chunks
+                </span>
+              </label>
+            ))}
+            {currentConversation && (currentConversation.knowledgeBaseIds?.length || 0) > 0 && (
+              <p className="text-[10px] text-[var(--color-accent)] px-1 pt-0.5">
+                {currentConversation.knowledgeBaseIds?.length} base(s) active
               </p>
             )}
           </div>
