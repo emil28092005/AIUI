@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
-import { X, RefreshCw, Eye, EyeOff } from 'lucide-react';
+import { X, RefreshCw, Eye, EyeOff, BarChart3 } from 'lucide-react';
 import { useChatStore } from '@/stores/chatStore';
 import { fetchModels } from '@/services/api';
+import TokenUsagePanel from './TokenUsagePanel';
 
 export default function SettingsModal() {
   const { settings, updateSettings, toggleSettings, closeSettings } = useChatStore();
+  const [activeTab, setActiveTab] = useState<'settings' | 'tokens'>('settings');
   const [localSettings, setLocalSettings] = useState(settings);
   const [models, setModels] = useState<string[]>([]);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
@@ -52,20 +54,51 @@ export default function SettingsModal() {
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
         onClick={toggleSettings}
       />
-      <div className="relative bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+      <div className="relative bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-[var(--color-border)]">
-          <h2 className="text-xl font-semibold text-[var(--color-text)]">Settings</h2>
-          <button
-            onClick={toggleSettings}
-            className="p-2 rounded-lg hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
-          >
-            <X size={20} />
-          </button>
+        <div className="flex-shrink-0">
+          <div className="flex items-center justify-between p-6 border-b border-[var(--color-border)]">
+            <h2 className="text-xl font-semibold text-[var(--color-text)]">Settings</h2>
+            <button
+              onClick={toggleSettings}
+              className="p-2 rounded-lg hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* Tabs */}
+          <div className="flex gap-1 px-6 pb-2">
+            <button
+              onClick={() => setActiveTab('settings')}
+              className={`flex-1 px-4 py-2 rounded-t-lg text-sm font-medium transition-colors ${
+                activeTab === 'settings'
+                  ? 'bg-[var(--color-bg)] text-[var(--color-text)] border-t-2 border-[var(--color-accent)]'
+                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+              }`}
+            >
+              Configuration
+            </button>
+            <button
+              onClick={() => setActiveTab('tokens')}
+              className={`flex-1 px-4 py-2 rounded-t-lg text-sm font-medium transition-colors ${
+                activeTab === 'tokens'
+                  ? 'bg-[var(--color-bg)] text-[var(--color-text)] border-t-2 border-[var(--color-accent)]'
+                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-1.5">
+                <BarChart3 size={14} />
+                <span>Token Usage</span>
+              </div>
+            </button>
+          </div>
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto">
+          {activeTab === 'settings' ? (
+            <div className="p-6 space-y-5">
           {error && (
             <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
               {error}
@@ -217,59 +250,67 @@ export default function SettingsModal() {
             />
           </div>
 
-          <hr className="border-[var(--color-border)]" />
+              <hr className="border-[var(--color-border)]" />
 
-          {/* Embedding Model */}
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-[var(--color-text-secondary)]">
-              Embedding Model
-            </label>
-            <input
-              type="text"
-              value={localSettings.embeddingModel}
-              onChange={(e) =>
-                setLocalSettings((prev) => ({ ...prev, embeddingModel: e.target.value }))
-              }
-              placeholder="text-embedding-3-small"
-              className="input-field"
-            />
-            <p className="text-xs text-[var(--color-text-muted)]">
-              Model used for knowledge base embeddings
-            </p>
-          </div>
+              {/* Embedding Model */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-[var(--color-text-secondary)]">
+                  Embedding Model
+                </label>
+                <input
+                  type="text"
+                  value={localSettings.embeddingModel}
+                  onChange={(e) =>
+                    setLocalSettings((prev) => ({ ...prev, embeddingModel: e.target.value }))
+                  }
+                  placeholder="text-embedding-3-small"
+                  className="input-field"
+                />
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Model used for knowledge base embeddings
+                </p>
+              </div>
 
-          {/* ChromaDB Directory */}
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-[var(--color-text-secondary)]">
-              ChromaDB Directory
-            </label>
-            <input
-              type="text"
-              value={localSettings.chromaDir}
-              onChange={(e) =>
-                setLocalSettings((prev) => ({ ...prev, chromaDir: e.target.value }))
-              }
-              placeholder="./data/chromadb"
-              className="input-field"
-            />
-            <p className="text-xs text-[var(--color-text-muted)]">
-              Path to ChromaDB persistent storage on the server
-            </p>
-          </div>
+              {/* ChromaDB Directory */}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-[var(--color-text-secondary)]">
+                  ChromaDB Directory
+                </label>
+                <input
+                  type="text"
+                  value={localSettings.chromaDir}
+                  onChange={(e) =>
+                    setLocalSettings((prev) => ({ ...prev, chromaDir: e.target.value }))
+                  }
+                  placeholder="./data/chromadb"
+                  className="input-field"
+                />
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Path to ChromaDB persistent storage on the server
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="p-6">
+              <TokenUsagePanel />
+            </div>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 p-6 border-t border-[var(--color-border)]">
-          <button
-            onClick={toggleSettings}
-            className="px-4 py-2 rounded-lg text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors"
-          >
-            Cancel
-          </button>
-          <button onClick={handleSave} className="btn-primary">
-            Save Settings
-          </button>
-        </div>
+        {activeTab === 'settings' && (
+          <div className="flex items-center justify-end gap-3 p-6 border-t border-[var(--color-border)] shrink-0">
+            <button
+              onClick={toggleSettings}
+              className="px-4 py-2 rounded-lg text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors"
+            >
+              Cancel
+            </button>
+            <button onClick={handleSave} className="btn-primary">
+              Save Settings
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

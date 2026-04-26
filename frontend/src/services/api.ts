@@ -8,7 +8,8 @@ export async function* streamChatCompletion(
   temperature: number,
   maxTokens: number,
   systemPrompt: string,
-  abortSignal: AbortSignal
+  abortSignal: AbortSignal,
+  conversationId?: string
 ): AsyncGenerator<OpenAIStreamChunk, void, unknown> {
   const formattedMessages: OpenAIMessage[] = [
     { role: 'system', content: systemPrompt },
@@ -28,6 +29,7 @@ export async function* streamChatCompletion(
       max_tokens: maxTokens,
       messages: formattedMessages,
       stream: true,
+      conversationId,
     }),
     signal: abortSignal,
   });

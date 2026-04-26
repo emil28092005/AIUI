@@ -1,6 +1,14 @@
-import { useState, useEffect } from 'react';
-import { X, Plus, Trash2, Upload, BookOpen, FileText, Database, ChevronDown, ChevronUp } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { X, Plus, Trash2, Upload, BookOpen, FileText, Database, ChevronDown, ChevronUp, FolderOpen, AlertCircle } from 'lucide-react';
 import { useChatStore } from '@/stores/chatStore';
+
+interface FileResult {
+  id: string;
+  originalName: string;
+  size: number;
+  chunkCount?: number;
+}
+
 
 export default function KnowledgePanel() {
   const { settings, toggleKnowledge, isKnowledgeOpen, setKnowledgeBases, knowledgeBases, removeKnowledgeBase } = useChatStore();
@@ -10,6 +18,10 @@ export default function KnowledgePanel() {
   const [expandedBase, setExpandedBase] = useState<string | null>(null);
   const [uploadingBase, setUploadingBase] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [folderLoading, setFolderLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (isKnowledgeOpen) loadBases();
@@ -17,11 +29,15 @@ export default function KnowledgePanel() {
 
   const loadBases = async () => {
     try {
+      setError(null);
       const res = await fetch('/api/knowledge');
+      if (!res.ok) throw new Error('Failed to load');
       const data = await res.json();
       setKnowledgeBases(data.bases || []);
     } catch (err) {
       console.error('Failed to load knowledge bases:', err);
+      setError('Could not connect to knowledge base service. Is the backend running?');
+      setKnowledgeBases([]);
     }
   };
 
@@ -35,12 +51,13 @@ export default function KnowledgePanel() {
         body: JSON.stringify({ name: newName.trim(), description: newDesc.trim() }),
       });
       const base = await res.json();
+      if (base.error) throw new Error(base.error);
       setKnowledgeBases([...knowledgeBases, base]);
       setNewName('');
       setNewDesc('');
       setIsCreating(false);
-    } catch (err) {
-      alert('Failed to create knowledge base');
+    } catch (err: any) {
+      setError(err.message || 'Failed to create knowledge base');
     } finally {
       setLoading(false);
     }
@@ -52,7 +69,7 @@ export default function KnowledgePanel() {
       await fetch(`/api/knowledge/${id}`, { method: 'DELETE' });
       removeKnowledgeBase(id);
     } catch (err) {
-      alert('Failed to delete knowledge base');
+      setError('Failed to delete knowledge base');
     }
   };
 
@@ -60,6 +77,7 @@ export default function KnowledgePanel() {
     if (!e.target.files?.[0]) return;
     const file = e.target.files[0];
     setUploadingBase(baseId);
+    setError(null);
 
     try {
       const formData = new FormData();
@@ -76,7 +94,6 @@ export default function KnowledgePanel() {
       if (!res.ok) throw new Error('Upload failed');
       const data = await res.json();
 
-      // Update local state
       const updated = knowledgeBases.map((b) =>
         b.id === baseId
           ? { ...b, files: [...b.files, data.file], documentCount: (b.documentCount || 0) + data.chunks }
@@ -84,9 +101,64 @@ export default function KnowledgePanel() {
       );
       setKnowledgeBases(updated);
     } catch (err) {
-      alert('Failed to upload file. Make sure API settings are configured.');
+      setError('Failed to upload file. Make sure API settings are configured.');
     } finally {
       setUploadingBase(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadFolder = async (baseId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    setFolderLoading(true);
+    setError(null);
+
+    // For browser folder upload, we can't get the actual folder path.
+    // Instead, upload all files from the file picker using webkitdirectory.
+    const formData = new FormData();
+    Array.from(files).forEach((f) => formData.append('files', f));
+    formData.append('apiUrl', settings.apiUrl);
+    formData.append('apiKey', settings.apiKey);
+    formData.append('embeddingModel', settings.embeddingModel);
+
+    try {
+      // Use a batch upload approach — upload files one by one
+      const uploaded: FileResult[] = [];
+      const errors: string[] = [];
+
+      for (const file of Array.from(files)) {
+        const singleForm = new FormData();
+        singleForm.append('file', file);
+        singleForm.append('apiUrl', settings.apiUrl);
+        singleForm.append('apiKey', settings.apiKey);
+        singleForm.append('embeddingModel', settings.embeddingModel);
+
+        try {
+          const res = await fetch(`/api/knowledge/${baseId}/files`, {
+            method: 'POST',
+            body: singleForm,
+          });
+          if (!res.ok) throw new Error('Failed');
+          const data = await res.json();
+          uploaded.push(data.file);
+        } catch {
+          errors.push(file.name);
+        }
+      }
+
+      if (uploaded.length > 0) {
+        await loadBases();
+      }
+
+      if (errors.length > 0) {
+        setError(`${errors.length} files failed to upload out of ${files.length}`);
+      }
+    } catch (err) {
+      setError('Folder upload failed');
+    } finally {
+      setFolderLoading(false);
       e.target.value = '';
     }
   };
@@ -105,7 +177,7 @@ export default function KnowledgePanel() {
       );
       setKnowledgeBases(updated);
     } catch (err) {
-      alert('Failed to delete file');
+      setError('Failed to delete file');
     }
   };
 
@@ -131,6 +203,17 @@ export default function KnowledgePanel() {
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Error */}
+          {error && (
+            <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+              <AlertCircle size={16} />
+              {error}
+              <button onClick={() => setError(null)} className="ml-auto text-red-400 hover:text-red-300">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
           {/* Create new */}
           {!isCreating ? (
             <button
@@ -203,7 +286,7 @@ export default function KnowledgePanel() {
                           {base.name}
                         </p>
                         <p className="text-xs text-[var(--color-text-muted)]">
-                          {base.documentCount || 0} chunks · {base.files.length} files
+                          {base.documentCount || 0} chunks · {base.files?.length || 0} files
                         </p>
                       </div>
                     </button>
@@ -222,7 +305,7 @@ export default function KnowledgePanel() {
                       )}
 
                       {/* Files */}
-                      {base.files.length > 0 && (
+                      {base.files && base.files.length > 0 && (
                         <div className="space-y-1.5">
                           {base.files.map((file) => (
                             <div
@@ -235,7 +318,7 @@ export default function KnowledgePanel() {
                                   {file.originalName}
                                 </span>
                                 <span className="text-[var(--color-text-muted)] shrink-0">
-                                  ({file.chunkCount} chunks)
+                                  ({file.chunkCount || 0} chunks)
                                 </span>
                               </div>
                               <button
@@ -249,25 +332,47 @@ export default function KnowledgePanel() {
                         </div>
                       )}
 
-                      {/* Upload */}
-                      <div className="relative">
-                        <label className={`flex items-center justify-center gap-2 w-full px-3 py-2 rounded-lg border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors cursor-pointer ${uploadingBase === base.id ? 'opacity-50' : ''}`}>
+                      {/* Upload buttons */}
+                      <div className="flex gap-2">
+                        <label className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors cursor-pointer ${uploadingBase === base.id ? 'opacity-50' : ''}`}>
                           {uploadingBase === base.id ? (
                             <span className="animate-pulse">Processing...</span>
                           ) : (
                             <>
                               <Upload size={14} />
-                              <span>Upload document</span>
+                              <span>Upload file</span>
                             </>
                           )}
+                          <input
+                            type="file"
+                            ref={fileInputRef}
+                            accept=".txt,.md,.pdf,.docx,.json,.csv,.js,.ts,.html,.css"
+                            onChange={(e) => handleUploadFile(base.id, e)}
+                            disabled={uploadingBase === base.id || folderLoading}
+                            className="hidden"
+                          />
                         </label>
-                        <input
-                          type="file"
-                          accept=".txt,.md,.pdf,.docx"
-                          onChange={(e) => handleUploadFile(base.id, e)}
-                          disabled={uploadingBase === base.id}
-                          className="hidden"
-                        />
+                        <label className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-dashed border-[var(--color-border)] text-xs text-[var(--color-text-muted)] hover:border-green-500 hover:text-green-500 transition-colors cursor-pointer ${folderLoading ? 'opacity-50' : ''}`}>
+                          {folderLoading ? (
+                            <span className="animate-pulse">Scanning folder...</span>
+                          ) : (
+                            <>
+                              <FolderOpen size={14} />
+                              <span>Upload folder</span>
+                            </>
+                          )}
+                          <input
+                            type="file"
+                            ref={folderInputRef}
+                            // @ts-ignore — webkitdirectory is non-standard but widely supported
+                            webkitdirectory=""
+                            directory=""
+                            multiple
+                            onChange={(e) => handleUploadFolder(base.id, e)}
+                            disabled={uploadingBase === base.id || folderLoading}
+                            className="hidden"
+                          />
+                        </label>
                       </div>
                     </div>
                   )}

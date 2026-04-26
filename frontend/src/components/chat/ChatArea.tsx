@@ -105,7 +105,8 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
           settings.temperature,
           settings.maxTokens,
           systemPrompt,
-          abortControllerRef.current.signal
+          abortControllerRef.current.signal,
+          conversationId
         );
 
         for await (const chunk of stream) {
