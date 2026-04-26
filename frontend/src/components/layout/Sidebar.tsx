@@ -1,5 +1,5 @@
 import { useChatStore } from '@/stores/chatStore';
-import { Plus, Trash2, MessageSquare, ChevronLeft } from 'lucide-react';
+import { Plus, Trash2, MessageSquare, ChevronLeft, Database } from 'lucide-react';
 
 export default function Sidebar() {
   const {
@@ -9,7 +9,13 @@ export default function Sidebar() {
     selectConversation,
     deleteConversation,
     toggleSidebar,
+    toggleKnowledge,
+    knowledgeBases,
+    getCurrentConversation,
+    updateConversation,
   } = useChatStore();
+
+  const currentConversation = getCurrentConversation();
 
   const handleDelete = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -89,6 +95,55 @@ export default function Sidebar() {
               </button>
             </div>
           ))
+        )}
+      </div>
+
+      {/* Knowledge Bases */}
+      <div className="border-t border-[var(--color-border)] p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
+            Knowledge
+          </h3>
+          <button
+            onClick={toggleKnowledge}
+            className="p-1 rounded-md hover:bg-[var(--color-surface-hover)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+            title="Manage Knowledge Bases"
+          >
+            <Database size={14} />
+          </button>
+        </div>
+
+        {knowledgeBases.length === 0 ? (
+          <p className="text-xs text-[var(--color-text-muted)] px-1">
+            No knowledge bases yet
+          </p>
+        ) : (
+          <div className="space-y-1">
+            <select
+              value={currentConversation?.knowledgeBaseId || ''}
+              onChange={(e) => {
+                if (currentConversation) {
+                  updateConversation(currentConversation.id, {
+                    knowledgeBaseId: e.target.value || undefined,
+                  });
+                }
+              }}
+              disabled={!currentConversation}
+              className="w-full text-xs bg-[var(--color-bg)] border border-[var(--color-border)] rounded-lg px-2 py-1.5 text-[var(--color-text)] outline-none focus:ring-1 focus:ring-[var(--color-accent)] disabled:opacity-50"
+            >
+              <option value="">No knowledge base</option>
+              {knowledgeBases.map((base) => (
+                <option key={base.id} value={base.id}>
+                  {base.name}
+                </option>
+              ))}
+            </select>
+            {currentConversation?.knowledgeBaseId && (
+              <p className="text-[10px] text-[var(--color-accent)] px-1">
+                Using: {knowledgeBases.find((b) => b.id === currentConversation.knowledgeBaseId)?.name}
+              </p>
+            )}
+          </div>
         )}
       </div>
 

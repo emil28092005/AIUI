@@ -1,14 +1,16 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Conversation, Message, ChatSettings } from '@/types';
+import type { Conversation, Message, ChatSettings, KnowledgeBase } from '@/types';
 
 interface ChatState {
   conversations: Conversation[];
   currentConversationId: string | null;
   isSidebarOpen: boolean;
   isSettingsOpen: boolean;
+  isKnowledgeOpen: boolean;
   isLoading: boolean;
   settings: ChatSettings;
+  knowledgeBases: KnowledgeBase[];
 
   // Actions
   createConversation: () => string;
@@ -17,12 +19,17 @@ interface ChatState {
   updateConversationTitle: (id: string, title: string) => void;
   addMessage: (conversationId: string, message: Message) => void;
   updateMessage: (conversationId: string, messageId: string, updates: Partial<Message>) => void;
+  updateConversation: (conversationId: string, updates: Partial<Conversation>) => void;
   toggleSidebar: () => void;
   closeSettings: () => void;
   toggleSettings: () => void;
+  toggleKnowledge: () => void;
   setLoading: (loading: boolean) => void;
   updateSettings: (settings: Partial<ChatSettings>) => void;
   getCurrentConversation: () => Conversation | undefined;
+  setKnowledgeBases: (bases: KnowledgeBase[]) => void;
+  addKnowledgeBase: (base: KnowledgeBase) => void;
+  removeKnowledgeBase: (id: string) => void;
 }
 
 const generateId = () => Date.now().toString(36) + Math.random().toString(36).substr(2);
@@ -34,6 +41,8 @@ const defaultSettings: ChatSettings = {
   temperature: 0.7,
   maxTokens: 4096,
   systemPrompt: 'You are a helpful assistant.',
+  chromaDir: './data/chromadb',
+  embeddingModel: 'text-embedding-3-small',
 };
 
 export const useChatStore = create<ChatState>()(
@@ -43,8 +52,10 @@ export const useChatStore = create<ChatState>()(
       currentConversationId: null,
       isSidebarOpen: true,
       isSettingsOpen: false,
+      isKnowledgeOpen: false,
       isLoading: false,
       settings: defaultSettings,
+      knowledgeBases: [],
 
       createConversation: () => {
         const id = generateId();
@@ -121,6 +132,14 @@ export const useChatStore = create<ChatState>()(
         }));
       },
 
+      updateConversation: (conversationId, updates) => {
+        set((state) => ({
+          conversations: state.conversations.map((c) =>
+            c.id === conversationId ? { ...c, ...updates, updatedAt: Date.now() } : c
+          ),
+        }));
+      },
+
       toggleSidebar: () => {
         set((state) => ({ isSidebarOpen: !state.isSidebarOpen }));
       },
@@ -131,6 +150,10 @@ export const useChatStore = create<ChatState>()(
 
       toggleSettings: () => {
         set((state) => ({ isSettingsOpen: !state.isSettingsOpen }));
+      },
+
+      toggleKnowledge: () => {
+        set((state) => ({ isKnowledgeOpen: !state.isKnowledgeOpen }));
       },
 
       setLoading: (loading) => {
@@ -147,6 +170,20 @@ export const useChatStore = create<ChatState>()(
         const { conversations, currentConversationId } = get();
         return conversations.find((c) => c.id === currentConversationId);
       },
+
+      setKnowledgeBases: (bases) => {
+        set({ knowledgeBases: bases });
+      },
+
+      addKnowledgeBase: (base) => {
+        set((state) => ({ knowledgeBases: [...state.knowledgeBases, base] }));
+      },
+
+      removeKnowledgeBase: (id) => {
+        set((state) => ({
+          knowledgeBases: state.knowledgeBases.filter((b) => b.id !== id),
+        }));
+      },
     }),
     {
       name: 'aiui-chat-storage',
@@ -155,6 +192,7 @@ export const useChatStore = create<ChatState>()(
         currentConversationId: state.currentConversationId,
         settings: state.settings,
         isSidebarOpen: state.isSidebarOpen,
+        knowledgeBases: state.knowledgeBases,
       }),
     }
   )

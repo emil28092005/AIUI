@@ -1,7 +1,7 @@
 import { useRef, useCallback } from 'react';
 import { useChatStore } from '@/stores/chatStore';
-import { streamChatCompletion } from '@/services/api';
-import type { Message } from '@/types';
+import { streamChatCompletion, queryKnowledge } from '@/services/api';
+import type { Message, UploadedFile } from '@/types';
 import MessageList from './MessageList';
 import ChatInput from './ChatInput';
 
@@ -24,9 +24,41 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
   const conversation = getCurrentConversation();
   messagesRef.current = conversation?.messages || [];
 
+  const buildSystemPrompt = useCallback(
+    async (basePrompt: string, kbId?: string | null): Promise<string> => {
+      if (!kbId || !settings.apiUrl || !settings.apiKey) return basePrompt;
+      try {
+        const query = messagesRef.current
+          .filter((m) => m.role === 'user')
+          .slice(-1)[0]?.content || '';
+        if (!query) return basePrompt;
+
+        const { results } = await queryKnowledge(
+          kbId,
+          query,
+          settings.apiUrl,
+          settings.apiKey,
+          settings.embeddingModel,
+          5
+        );
+
+        if (results.length === 0) return basePrompt;
+
+        const context = results
+          .map((r, i) => `[${i + 1}] ${r.text}`)
+          .join('\n\n');
+
+        return `${basePrompt}\n\nRelevant context from knowledge base:\n${context}\n\nAnswer using the context above when relevant.`;
+      } catch {
+        return basePrompt;
+      }
+    },
+    [settings]
+  );
+
   const handleSendMessage = useCallback(
-    async (content: string) => {
-      if (!content.trim() || !settings.apiUrl || !settings.apiKey || !settings.model) {
+    async (content: string, files: UploadedFile[] = []) => {
+      if ((!content.trim() && files.length === 0) || !settings.apiUrl || !settings.apiKey || !settings.model) {
         return;
       }
 
@@ -39,6 +71,7 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
         role: 'user',
         content: content.trim(),
         timestamp: Date.now(),
+        files: files.length > 0 ? files : undefined,
       };
 
       addMessage(conversationId, userMessage);
@@ -59,6 +92,11 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
       let fullContent = '';
 
       try {
+        const systemPrompt = await buildSystemPrompt(
+          settings.systemPrompt,
+          conversation?.knowledgeBaseId
+        );
+
         const stream = streamChatCompletion(
           [...messagesRef.current, userMessage],
           settings.apiUrl,
@@ -66,7 +104,7 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
           settings.model,
           settings.temperature,
           settings.maxTokens,
-          settings.systemPrompt,
+          systemPrompt,
           abortControllerRef.current.signal
         );
 
@@ -101,7 +139,7 @@ export default function ChatArea({ conversationId }: ChatAreaProps) {
         abortControllerRef.current = null;
       }
     },
-    [conversationId, settings, addMessage, updateMessage, setLoading]
+    [conversationId, settings, addMessage, updateMessage, setLoading, buildSystemPrompt, conversation?.knowledgeBaseId]
   );
 
   const handleStop = useCallback(() => {

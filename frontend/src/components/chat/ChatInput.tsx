@@ -1,26 +1,32 @@
 import { useState, useRef, useCallback } from 'react';
-import { Send, Square } from 'lucide-react';
+import { Send, Square, Paperclip } from 'lucide-react';
 import { useChatStore } from '@/stores/chatStore';
+import FileUpload from './FileUpload';
+import type { UploadedFile } from '@/types';
 
 interface ChatInputProps {
-  onSend: (message: string) => void;
+  onSend: (message: string, files: UploadedFile[]) => void;
   onStop: () => void;
   disabled?: boolean;
 }
 
 export default function ChatInput({ onSend, onStop, disabled }: ChatInputProps) {
   const [input, setInput] = useState('');
+  const [files, setFiles] = useState<UploadedFile[]>([]);
+  const [showUpload, setShowUpload] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { isLoading } = useChatStore();
 
   const handleSubmit = useCallback(() => {
-    if (!input.trim() || isLoading) return;
-    onSend(input);
+    if ((!input.trim() && files.length === 0) || isLoading) return;
+    onSend(input, files);
     setInput('');
+    setFiles([]);
+    setShowUpload(false);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [input, isLoading, onSend]);
+  }, [input, isLoading, files, onSend]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -37,14 +43,31 @@ export default function ChatInput({ onSend, onStop, disabled }: ChatInputProps) 
 
   return (
     <div className="border-t border-[var(--color-border)] bg-[var(--color-bg)] p-4">
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-4xl mx-auto space-y-2">
         {disabled && (
           <div className="mb-2 text-xs text-center text-amber-400 bg-amber-400/10 rounded-lg py-2 px-3">
             Please configure API settings (URL, Key, and Model) in the settings menu to start chatting
           </div>
         )}
 
+        {/* File upload area */}
+        {showUpload && (
+          <FileUpload
+            files={files}
+            onFilesChange={setFiles}
+            disabled={disabled || isLoading}
+          />
+        )}
+
         <div className="flex items-end gap-2 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-2 focus-within:ring-2 focus-within:ring-primary-500/50 focus-within:border-primary-500 transition-all">
+          <button
+            onClick={() => setShowUpload(!showUpload)}
+            className="p-2.5 rounded-xl text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] transition-colors shrink-0"
+            title="Attach files"
+          >
+            <Paperclip size={18} />
+          </button>
+
           <textarea
             ref={textareaRef}
             value={input}
@@ -68,7 +91,7 @@ export default function ChatInput({ onSend, onStop, disabled }: ChatInputProps) 
           ) : (
             <button
               onClick={handleSubmit}
-              disabled={!input.trim() || disabled}
+              disabled={(!input.trim() && files.length === 0) || disabled}
               className="p-2.5 rounded-xl bg-[var(--color-accent)] text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
               title="Send message"
             >
@@ -77,7 +100,7 @@ export default function ChatInput({ onSend, onStop, disabled }: ChatInputProps) 
           )}
         </div>
 
-        <p className="text-center text-xs text-[var(--color-text-muted)] mt-2">
+        <p className="text-center text-xs text-[var(--color-text-muted)] mt-1">
           Press Enter to send, Shift+Enter for new line
         </p>
       </div>

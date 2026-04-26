@@ -216,6 +216,46 @@ export default function SettingsModal() {
               className="input-field resize-none"
             />
           </div>
+
+          <hr className="border-[var(--color-border)]" />
+
+          {/* Embedding Model */}
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-[var(--color-text-secondary)]">
+              Embedding Model
+            </label>
+            <input
+              type="text"
+              value={localSettings.embeddingModel}
+              onChange={(e) =>
+                setLocalSettings((prev) => ({ ...prev, embeddingModel: e.target.value }))
+              }
+              placeholder="text-embedding-3-small"
+              className="input-field"
+            />
+            <p className="text-xs text-[var(--color-text-muted)]">
+              Model used for knowledge base embeddings
+            </p>
+          </div>
+
+          {/* ChromaDB Directory */}
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-[var(--color-text-secondary)]">
+              ChromaDB Directory
+            </label>
+            <input
+              type="text"
+              value={localSettings.chromaDir}
+              onChange={(e) =>
+                setLocalSettings((prev) => ({ ...prev, chromaDir: e.target.value }))
+              }
+              placeholder="./data/chromadb"
+              className="input-field"
+            />
+            <p className="text-xs text-[var(--color-text-muted)]">
+              Path to ChromaDB persistent storage on the server
+            </p>
+          </div>
         </div>
 
         {/* Footer */}

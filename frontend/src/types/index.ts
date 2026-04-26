@@ -5,6 +5,8 @@ export interface Message {
   timestamp: number;
   isStreaming?: boolean;
   error?: string;
+  files?: UploadedFile[];
+  thinkContent?: string;
 }
 
 export interface Conversation {
@@ -14,6 +16,7 @@ export interface Conversation {
   createdAt: number;
   updatedAt: number;
   model?: string;
+  knowledgeBaseId?: string | null;
 }
 
 export interface ChatSettings {
@@ -23,6 +26,34 @@ export interface ChatSettings {
   temperature: number;
   maxTokens: number;
   systemPrompt: string;
+  chromaDir: string;
+  embeddingModel: string;
+}
+
+export interface UploadedFile {
+  id: string;
+  originalName: string;
+  size: number;
+  mimeType: string;
+  uploadedAt: number;
+}
+
+export interface KnowledgeBase {
+  id: string;
+  name: string;
+  description: string;
+  files: KnowledgeFile[];
+  documentCount: number;
+  createdAt: number;
+}
+
+export interface KnowledgeFile {
+  id: string;
+  originalName: string;
+  size: number;
+  mimeType: string;
+  chunkCount: number;
+  uploadedAt: number;
 }
 
 export interface OpenAIMessage {

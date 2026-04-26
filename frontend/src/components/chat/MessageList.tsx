@@ -3,9 +3,24 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { User, Bot, AlertCircle } from 'lucide-react';
 import type { Message } from '@/types';
+import ThinkBlock from './ThinkBlock';
 
 interface MessageListProps {
   messages: Message[];
+}
+
+function parseThinkContent(content: string): { think: string | null; body: string } {
+  const thinkRegex = /<think>([\s\S]*?)<\/think>/;
+  const match = content.match(thinkRegex);
+  if (!match) return { think: null, body: content };
+  const think = match[1].trim();
+  const body = content.replace(thinkRegex, '').trim();
+  return { think, body };
+}
+
+interface ParsedMessage extends Omit<Message, 'thinkContent'> {
+  thinkContent: string | null;
+  displayContent: string;
 }
 
 export default function MessageList({ messages }: MessageListProps) {
@@ -22,6 +37,14 @@ export default function MessageList({ messages }: MessageListProps) {
       minute: '2-digit',
     });
   };
+
+  const parsedMessages: ParsedMessage[] = messages.map((msg) => {
+    if (msg.role === 'assistant') {
+      const { think, body } = parseThinkContent(msg.content);
+      return { ...msg, thinkContent: think, displayContent: body };
+    }
+    return { ...msg, thinkContent: null, displayContent: msg.content };
+  });
 
   return (
     <div
@@ -41,7 +64,7 @@ export default function MessageList({ messages }: MessageListProps) {
           </div>
         </div>
       ) : (
-        messages.map((message) => (
+        parsedMessages.map((message) => (
           <div
             key={message.id}
             className={`flex gap-4 ${
@@ -77,16 +100,36 @@ export default function MessageList({ messages }: MessageListProps) {
                 }`}
               >
                 {message.role === 'user' ? (
-                  <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+                  <div className="space-y-2">
+                    {message.files && message.files.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {message.files.map((f) => (
+                          <span
+                            key={f.id}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 text-xs"
+                          >
+                            {f.originalName}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+                  </div>
                 ) : (
-                  <div className="markdown-body text-sm">
-                    {message.content ? (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {message.content}
-                      </ReactMarkdown>
-                    ) : message.isStreaming ? (
-                      <span className="animate-pulse">▊</span>
-                    ) : null}
+                  <div className="space-y-1">
+                    {/* Think block */}
+                    {message.thinkContent && (
+                      <ThinkBlock content={message.thinkContent} />
+                    )}
+                    <div className="markdown-body text-sm">
+                      {message.displayContent ? (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {message.displayContent}
+                        </ReactMarkdown>
+                      ) : message.isStreaming ? (
+                        <span className="animate-pulse">▊</span>
+                      ) : null}
+                    </div>
                   </div>
                 )}
 

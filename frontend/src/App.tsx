@@ -3,6 +3,7 @@ import { useChatStore } from '@/stores/chatStore';
 import Sidebar from '@/components/layout/Sidebar';
 import ChatArea from '@/components/chat/ChatArea';
 import SettingsModal from '@/components/chat/SettingsModal';
+import KnowledgePanel from '@/components/knowledge/KnowledgePanel';
 import { Menu, Settings } from 'lucide-react';
 
 function App() {
@@ -51,7 +52,7 @@ function App() {
           <div className="flex items-center gap-3">
             <button
               onClick={toggleSidebar}
-              className="p-2 rounded-lg hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors lg:hidden"
+              className="p-2 rounded-lg hover:bg-[var(--color-surface-hover)] text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
             >
               <Menu size={20} />
             </button>
@@ -79,6 +80,9 @@ function App() {
 
       {/* Settings Modal */}
       {isSettingsOpen && <SettingsModal />}
+
+      {/* Knowledge Panel */}
+      <KnowledgePanel />
     </div>
   );
 }
